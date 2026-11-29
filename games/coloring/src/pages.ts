@@ -2,6 +2,7 @@
 // back-to-front (later parts hide earlier ones); `order` is the coloring order.
 import { C, circle, ellipse, n, rect, rrect, type ColorTool, type Level } from './levels';
 
+import { christmasKeepsakes } from './christmas-keepsakes';
 import { christmasSheets } from './christmas-pages';
 import { robotAndTreatSheets } from './robot-and-treat-pages';
 
@@ -27,6 +28,7 @@ function page(
   order: string[],
   palette: string[],
   tool: ColorTool,
+  lineWidth = 5,
 ): Level {
   const missing = parts.filter((p) => !order.includes(p.id)).map((p) => p.id);
   if (missing.length || order.length !== parts.length) throw new Error(`page ${id}: order mismatch ${missing}`);
@@ -35,7 +37,7 @@ function page(
     const { d, color, detail } = parts[z];
     return { id: oid, d, color, detail, z };
   });
-  return { id, name, kind: 'page', w, h, lineWidth: 5, layered: true, lines: [], regions, palette, tool };
+  return { id, name, kind: 'page', w, h, lineWidth, layered: true, lines: [], regions, palette, tool };
 }
 
 /** A walking elf. (ox, oy) = feet, fx = 1 faces right, -1 faces left. */
@@ -311,5 +313,9 @@ export const PAGES: Level[] = [
   ...christmasSheets.map(({ id, name, parts, tool }) => page(
     id, name, 400, 300, parts, parts.map(part => part.id).reverse(),
     [...new Set(parts.map(part => part.color))], tool,
+  )),
+  ...christmasKeepsakes.map(({ id, name, parts, tool }) => page(
+    id, name, 600, 450, parts, parts.map(part => part.id).reverse(),
+    [...new Set(parts.map(part => part.color))], tool, 3,
   )),
 ];

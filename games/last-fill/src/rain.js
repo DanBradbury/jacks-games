@@ -130,7 +130,7 @@ function fallingRain(scene,uniforms,rng,count,span,height,runoff=false){
       #ifdef SPLASH_SPRAY
         attribute float sibling;
       #endif
-      uniform float clock,span,height,flash,beamStrength;
+      uniform float clock,span,height,flash,beamStrength,power;
       uniform vec3 observer,beamCenter;
       uniform vec2 resolution;
       varying vec2 profile,axis;
@@ -211,7 +211,7 @@ function fallingRain(scene,uniforms,rng,count,span,height,runoff=false){
         float beamRadius=mix(2.68,.90,clamp(y/beamHeight,0.,1.));
         float inBeam=(1.-smoothstep(beamRadius*.64,beamRadius,length(xz-beamCenter.xz)))*
                      (1.-smoothstep(beamHeight-.16,beamHeight,y));
-        illumination=vec3(.19,.24,.30)+warm*vec3(3.7,2.7,1.75)+tubes*vec3(1.40,1.49,1.36)+
+        illumination=vec3(.10,.13,.17)+(.25+.75*power)*warm*vec3(3.7,2.7,1.75)+power*tubes*vec3(1.40,1.49,1.36)+
                      flash*vec3(.70,.83,1.)+beamStrength*inBeam*vec3(.74,1.65,1.84);
         // Integrate the projected bead over a short exposure. Out-of-focus
         // and subpixel drops spread the same light over a larger footprint.
@@ -264,8 +264,8 @@ function fallingRain(scene,uniforms,rng,count,span,height,runoff=false){
   waterMesh(scene,spray,{...shader,defines:{...shader.defines,SPLASH_SPRAY:1}}).frustumCulled=false;
 }
 
-export function rain(scene,clock,flash,camera,beam,optics){
-  const uniforms={...optics,clock,flash,observer:{value:camera.position},
+export function rain(scene,clock,flash,camera,beam,optics,power){
+  const uniforms={...optics,clock,flash,power,observer:{value:camera.position},
     beamCenter:{value:beam.position},beamStrength:beam.material.uniforms.strength};
   const rng=seed(8316);
   fallingRain(scene,uniforms,rng,35000,23,13);

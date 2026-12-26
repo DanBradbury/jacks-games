@@ -12,13 +12,13 @@ export function streetLights(scene) {
   // axis follows the lamp's throw across the road in every camera view.
   const mist=new T.ShaderMaterial({
     transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-    uniforms:{fogDensity:{value:scene.fog.density}},
+    uniforms:{fogDensity:{value:scene.fog.density},level:{value:1}},
     vertexShader:`varying vec3 rayStart,entry;
       void main(){
         entry=position;rayStart=cameraPosition-modelMatrix[3].xyz;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
-    fragmentShader:`varying vec3 rayStart,entry;uniform float fogDensity;
+    fragmentShader:`varying vec3 rayStart,entry;uniform float fogDensity,level;
       void main(){
         vec3 dir=normalize(entry-rayStart);
         vec3 boundary=mix(vec3(-6.,-3.,-6.),vec3(6.,3.,6.),step(vec3(0.),dir));
@@ -31,18 +31,19 @@ export function streetLights(scene) {
         // Sample equal angles about the bulb, concentrating samples where
         // inverse-square irradiance changes fastest.
         float angle=atan(along/impact);
-        float arc=(atan((along+extent)/impact)-angle)/12.;
+        float arc=(atan((along+extent)/impact)-angle)/7.;
         float scatter=0.;
-        for(int i=0;i<12;i++){
+        for(int i=0;i<7;i++){
           vec3 travel=perpendicular+dir*impact*tan(angle+(float(i)+.5)*arc);
           float r2=dot(travel,travel);
           float beam=dot(travel*inversesqrt(max(r2,.001)),vec3(0.,-.935,.355));
           scatter+=smoothstep(.43,.93,beam)*smoothstep(0.,.35,-travel.y);
         }
         float air=length(entry-rayStart)*fogDensity;
-        gl_FragColor=vec4(.92,.71,.50,scatter*arc/impact*.145*exp(-air*air));
+        gl_FragColor=vec4(.92,.71,.50,scatter*arc/impact*.145*level*exp(-air*air));
       }`
   });
+  const lamps=[];
   for(const x of [-11.8,6.4]){
     const z=roadCenterZ(x)-2.6;
     cylinder(fixtures,x,.27,z,.108,.135,.54,steel);
@@ -53,10 +54,13 @@ export function streetLights(scene) {
     const shaft=mesh(scene,new T.BoxGeometry(12,6,12),mist,x,3.0,z+1.99);
     shaft.castShadow=shaft.receiveShadow=false;
     const lamp=new T.SpotLight(0xffd1a2,147,17,.96,.78,2);
-    lamp.position.set(x,5.96,z+.94);lamp.target.position.set(x,.01,z+3.20);scene.add(lamp,lamp.target);
+    lamp.position.set(x,5.96,z+.94);lamp.target.position.set(x,.01,z+3.20);scene.add(lamp,lamp.target);lamps.push(lamp);
   }
   bake(fixtures);
-
+  return level=>{
+    for(const lamp of lamps)lamp.intensity=147*level;
+    lens.color.setRGB(6.8*level,5.0*level,2.9*level);mist.uniforms.level.value=level;
+  };
 }
 
 export const cloudSource=new T.Vector3(24,54,-98);

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {reflectionLayer} from './lens.js';
 import {groundHeight,roadCenterZ} from './orchard.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {Reflector} from 'three/addons/objects/Reflector.js';
@@ -19,11 +20,13 @@ import {shopInterior} from './shop.js';
 import {stationFinishes,serviceBay,cladWall} from './service-bay.js';
 import {roadsideSign} from './roadside-sign.js';
 import {weather} from './finish.js';
+import {glazingMaterial} from './car-optics.js';
+import {beyondCanopy} from './fixture-lighting.js';
 import {wetPane} from './rain.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import floorNormal from './asphalt-normal.jpg';
 
-const ivory=mat(0xb8b6a1),enamel=mat(0xa53d29,{roughness:.63}),trim=mat(0x425047,{metalness:.22,roughness:.66}),fluoro=mat(0xc5cdc5,{emissive:0xeaf4e9,emissiveIntensity:1.85});
+const ivory=mat(0xb8b6a1),enamel=mat(0xa53d29,{roughness:.63}),trim=mat(0x425047,{metalness:.22,roughness:.66}),fluoro=mat(0xc5cdc5,{emissive:0xeaf4e9,emissiveIntensity:5.5});
 [ivory,enamel,trim].forEach(m=>weather(m,.86));
 const postRows=[-2.87,3.66],postBays=[-5.5,-9.7];
 const fixtureX=post=>post+(post<0?.90:-.90);
@@ -117,7 +120,7 @@ const surfaceRain=`
     // Wind wets the margins. Tires also carry water under the roof,
     // where it stays in low spots and drains into the expansion joints.
     float tracks=exp(-pow(abs(abs(p.x-.85)-.80)/.48,2.));
-    float supply=mix(.19+.30*tracks,1.,exposure);
+    float supply=mix(.44+.34*tracks,1.,exposure);
     float basin=.75*wear.b+.25*noiseAt(p*1.73);
     return supply*smoothstep(.58-.20*supply,.75-.15*supply,basin+wear.g*.14);
   }
@@ -148,10 +151,10 @@ function wetPavementMaterial(color,props,filmTime,wear){
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
       vec3 wear=pavementWear(land);
       float waterFilm=pooledWater(land,exposureAt(land),wear);
-      diffuseColor.rgb*=1.-.32*waterFilm-.45*wear.r;
+      diffuseColor.rgb*=1.-.20*waterFilm-.34*wear.r;
       diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.25,1.17,1.09),wear.g*(1.-wear.r));`)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-      roughnessFactor=mix(roughnessFactor,.26,waterFilm);`)
+      roughnessFactor=mix(roughnessFactor,.17,waterFilm);`)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
         vec2 slope=rainSlope(land)*waterFilm;
         normal=normalize(normal+mat3(viewMatrix)*vec3(-slope.x,0.,-slope.y));`);
@@ -176,7 +179,7 @@ function pavement(scene,loader,roadSurface,filmTime,wear){
       roughnessMap:rough,roughness:.96},filmTime,wear),1.35,-.003,-6.95);
   apron.rotation.x=-Math.PI/2;
   const shader=Reflector.ReflectorShader;
-  const wet=new Reflector(mergeGeometries([lot,roadSurface]),{textureWidth:768,textureHeight:448,multisample:0,clipBias:.004,shader:{
+  const wet=new Reflector(mergeGeometries([lot,roadSurface]),{textureWidth:1024,textureHeight:576,multisample:0,clipBias:.004,shader:{
     uniforms:{...shader.uniforms,relief:{value:null},slabWear:{value:wear},clock:{value:0},fogDensity:{value:scene.fog.density}},
     vertexShader:shader.vertexShader.replace('uniform mat4 textureMatrix;','uniform mat4 textureMatrix; varying vec3 groundPoint;').replace('vUv =','groundPoint=(modelMatrix*vec4(position,1.)).xyz; vUv ='),
     fragmentShader:surfaceRain+`uniform sampler2D tDiffuse,relief;uniform float fogDensity;varying vec4 vUv;varying vec3 groundPoint;
@@ -199,7 +202,7 @@ function pavement(scene,loader,roadSurface,filmTime,wear){
       float facing=clamp(dot(normalize(cameraPosition-groundPoint),surfaceNormal),0.,1.);
       float fresnel=.02+.98*pow(1.-facing,5.);
       float visibility=exp(-fogDensity*fogDensity*dot(cameraPosition-groundPoint,cameraPosition-groundPoint));
-      gl_FragColor=vec4(r,wetness*fresnel*.72*visibility);
+      gl_FragColor=vec4(r,wetness*fresnel*.94*visibility);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`
@@ -210,16 +213,16 @@ function pavement(scene,loader,roadSurface,filmTime,wear){
 }
 export function station(scene,loader,filmTime,optics){
   RectAreaLightUniformsLib.init();
+  const fixtures=[];
   const roadSurface=roadStrip(5.8);
   const wear=loader.load(jointsFile);wear.anisotropy=8;
   const puddles=pavement(scene,loader,roadSurface,filmTime,wear);
   const shell=group(scene),rng=seed(74),finish=stationFinishes(loader,filmTime);
   serviceBay(shell,scene,finish);
-  // Low specular response keeps point lights from blooming into opaque disks on the shop windows.
-  const glass=new T.MeshPhysicalMaterial({color:0xbac7c3,roughness:.32,metalness:0,specularIntensity:.1,
-    transparent:true,opacity:.065,depthWrite:false,side:T.DoubleSide});
+  // Storefront panes mirror the captured shop at grazing angles, clear head on.
+  const glass=glazingMaterial(.22);
   const {probeMaterials,doorMetal}=shopInterior(shell,scene,loader);
-  probeMaterials.push(doorMetal);
+  probeMaterials.push(doorMetal,metal);
   cladWall(shell,0,1.48,7.4,10,2.96,.14,finish.storeWall);
   // Full-width structural head bridges the transom and both window bays.
   box(shell,0,2.896,0,10.04,.204,.168,trim);
@@ -253,7 +256,8 @@ export function station(scene,loader,filmTime,optics){
     bake(door);doors.push(door);
   }
   const soffit=loader.load(roofMap);soffit.colorSpace=T.SRGBColorSpace;soffit.anisotropy=8;
-  box(shell,1.5,3.596,-7.55,10.18,.035,8.98,canopyCeiling(soffit));
+  const ceiling=canopyCeiling(soffit);
+  box(shell,1.5,3.596,-7.55,10.18,.035,8.98,ceiling);
   for(const x of [-2.8,.07,3.64,6.2])box(shell,x,3.545,-7.55,.07,.10,8.9,trim);
   box(shell,1.5,3.77,-7.55,10.2,.31,9.0,ivory);
   for(const y of [3.76,3.85])box(shell,1.5,y,-7.55,10.23,.045,9.03,enamel);
@@ -284,16 +288,16 @@ export function station(scene,loader,filmTime,optics){
         link(shell,[lampX+dx,3.409,z-.61],[lampX+dx,3.409,z+.61],.018,.018,fluoro);
         for(const dz of [-.63,.63])box(shell,lampX+dx,3.414,z+dz,.06,.068,.06,ivory);
       }
-      const strip=new T.RectAreaLight(0xe3eee3,26,.25,1.22);
-      strip.position.set(lampX,3.405,z);strip.rotation.x=-Math.PI/2;scene.add(strip);
+      const strip=new T.RectAreaLight(0xe3eee3,37,.25,1.22);
+      strip.position.set(lampX,3.405,z);strip.rotation.x=-Math.PI/2;scene.add(strip);fixtures.push(strip);
       // Shadowed contribution from the near ballast bay anchors the car and
       // islands. The broad penumbra follows the cutoff of the steel reflector.
       if(x>0&&z===-5.5){
-        const lamp=new T.SpotLight(0xe3eee3,4.6,12,1.06,.76,2);
+        const lamp=new T.SpotLight(0xe3eee3,9,12,1.06,.76,2);
         lamp.position.copy(strip.position);lamp.target.position.set(lampX-.36,0,z-.4);
         lamp.castShadow=true;lamp.shadow.mapSize.set(512,512);
         lamp.shadow.camera.near=.25;lamp.shadow.bias=-.0007;lamp.shadow.normalBias=.014;
-        scene.add(lamp,lamp.target);
+        scene.add(lamp,lamp.target);fixtures.push(lamp);
       }
     }
     pump(shell,x,-7.55,x>0?2:1,finish);
@@ -356,7 +360,7 @@ export function station(scene,loader,filmTime,optics){
   const soil=paddock.attributes.position;
   for(let i=0;i<soil.count;i++)soil.setY(i,groundHeight(soil.getX(i),soil.getZ(i)));
   paddock.computeVertexNormals();
-  mesh(scene,paddock,mat(0x888775,{map:turf,roughness:.87}));
+  const paddockMesh=mesh(scene,paddock);
   const blades=[],colors=[];
   for(let i=0;i<11200;i++){
     const x=(rng()-.5)*102;
@@ -381,12 +385,21 @@ export function station(scene,loader,filmTime,optics){
   }
   const geom=new T.BufferGeometry();geom.setAttribute('position',new T.Float32BufferAttribute(blades,3));geom.setAttribute('color',new T.Float32BufferAttribute(colors,3));geom.computeVertexNormals();
   // Keep per-blade color attributes outside the rigid geometry batch.
-  mesh(scene,geom,mat(0xb2ac83,{side:T.DoubleSide,vertexColors:true}));
+  // Skip the pasture blades in puddles and mirrors, where they are subpixel.
+  const straw=mat(0xb2ac83,{side:T.DoubleSide,vertexColors:true}),field=mat(0x888775,{map:turf,roughness:.87});
+  beyondCanopy(straw,field);paddockMesh.material=field;
+  mesh(scene,geom,straw).layers.set(reflectionLayer);
   for(let i=0;i<8;i++){
     const x=-70+i*21,z=-47.2;
     cylinder(shell,x,3.3,z,.084,.14,6.6,wood);
     box(shell,x,6.2,z,1.82,.12,.12,wood);
     if(i<7)for(const d of [-.72,.72])tube(shell,[[x+d,6.35,z],[x+10+d,5.53,z],[x+21+d,6.35,z]],.016,rubber);
   }
-  bake(shell);roomLightUVs(shell);return {doors,puddles,probeMaterials};
+  bake(shell);roomLightUVs(shell);
+  const rated=fixtures.map(light=>light.intensity);
+  function mains(level){
+    fixtures.forEach((light,i)=>{light.intensity=rated[i]*level});
+    fluoro.emissiveIntensity=5.5*level;ceiling.lightMapIntensity=2.65*level;
+  }
+  return {doors,puddles,probeMaterials,mains,shopGlass:glass};
 }

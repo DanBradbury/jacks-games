@@ -2,6 +2,12 @@ import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {box,cylinder,group,link,mat,mesh,oval,panel,rubber,seed,tube} from './geometry.js';
 
+// Dial faces glow through their printed markings.
+const gauges=[];
+function illuminated(color,map,roughness){
+  const face=mat(color,{map,roughness,emissive:0xffb877,emissiveMap:map,emissiveIntensity:.34});
+  gauges.push(face);return face;
+}
 function instrument(parent,x,label,limit,increment,units,rim){
   const radius=.065,canvas=document.createElement('canvas');
   canvas.width=canvas.height=256;
@@ -21,7 +27,7 @@ function instrument(parent,x,label,limit,increment,units,rim){
   ctx.moveTo(-3,15);ctx.lineTo(-1,-88);ctx.lineTo(2,-88);ctx.lineTo(4,15);ctx.fill();
   ctx.fillStyle='#3c403d';ctx.beginPath();ctx.arc(0,0,8,0,Math.PI*2);ctx.fill();
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
-  const dial=mesh(parent,new T.CircleGeometry(radius,48),mat(0xe3dfcb,{map,roughness:.68}),x,.903,.169);
+  const dial=mesh(parent,new T.CircleGeometry(radius,48),illuminated(0xe3dfcb,map,.68),x,.903,.169);
   dial.rotation.y=Math.PI;
   mesh(parent,new T.TorusGeometry(radius+.003,.0038,8,56),rim,x,.903,.167);
 }
@@ -37,7 +43,7 @@ function auxiliaryGauge(parent,x,y,label,reading,edge){
   ctx.textAlign='center';ctx.font='bold 14px sans-serif';ctx.fillText(label,0,29);
   ctx.rotate(reading);ctx.strokeStyle='#d57e52';ctx.beginPath();ctx.moveTo(0,8);ctx.lineTo(0,-38);ctx.stroke();
   const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
-  mesh(parent,new T.CircleGeometry(.028,40),mat(0xffffff,{map,roughness:.52}),x,y,.155).rotation.y=Math.PI;
+  mesh(parent,new T.CircleGeometry(.028,40),illuminated(0xffffff,map,.52),x,y,.155).rotation.y=Math.PI;
   mesh(parent,new T.TorusGeometry(.0295,.0018,8,40),edge,x,y,.154);
 }
 function hornButton(parent){
@@ -108,4 +114,5 @@ export function driverDash(car,driverX){
   hornButton(hub);
   link(car,[driverX+.026,.883,.106],[driverX+.188,.908,.107],.004,.003,edge);
   oval(car,driverX+.186,.908,.107,.018,.007,.007,rubber);
+  return gauges;
 }

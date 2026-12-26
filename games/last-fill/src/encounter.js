@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {beyondCanopy} from './fixture-lighting.js';
 import alloyFile from './saucer-alloy.webp';
 import hideFile from './holstein.jpg';
 import {group,mesh,mat,rubber,metal,chrome,box,oval,link,tube,cylinder,bake,seed,smooth} from './geometry.js';
@@ -61,6 +62,7 @@ function cow(parent,loader){
   const nose=mat(0x9c7567),hoof=mat(0x32302b),eye=rubber.clone(),udder=mat(0xa9887c);
   // Fade the entire silhouette with the same fine coverage mask. A ray
   // passing through the hide must also pass through the far leg and hoof.
+  beyondCanopy(flank,coat,nose,hoof,eye,udder);
   const coverage={value:1};
   for(const material of [flank,coat,nose,hoof,eye,udder]){
     material.onBeforeCompile=shader=>{
@@ -234,11 +236,12 @@ export function encounter(scene,loader){
   const glow=new T.MeshBasicMaterial({color:new T.Color(1.9,1.75,1.5)});
   const emitter=mat(0x293338,{metalness:.68,roughness:.32,emissive:0xbed9dd,emissiveIntensity:.12});
   const gasket=mat(0x191e20,{roughness:.68});
+  beyondCanopy(alloy,rib,emitter,gasket);
   const profile=[[.01,-.72],[.91,-.71],[1.08,-.60],[1.55,-.53],[1.73,-.47],[2.51,-.40],[3.50,-.21],[3.77,-.06],[3.8,.055],[3.51,.17],[2.15,.45],[1.48,.53],[1.23,.78],[.77,.96],[.01,1.03]];
   mesh(craft,new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),128),alloy);
   const ring=(r,y,th,m)=>{const o=mesh(craft,new T.TorusGeometry(r,th,10,112),m,0,y,0);o.rotation.x=Math.PI/2};
   ring(3.70,-.085,.035,rib);ring(3.52,-.193,.026,metal);
-  ring(1.62,-.50,.042,rib);ring(1.52,-.55,.019,emitter);ring(1.03,-.68,.07,rib);
+  ring(1.62,-.50,.042,rib);ring(1.52,-.55,.032,emitter);ring(1.03,-.68,.07,rib);
   cylinder(craft,0,-.718,0,.91,.89,.045,emitter,64);
   for(const r of [.29,.54,.78])ring(r,-.743,.014,rib);
   for(let i=0;i<32;i++){
@@ -277,7 +280,11 @@ export function encounter(scene,loader){
   const beam=mesh(scene,new T.CylinderGeometry(.90,2.68,1,72,1,true),beamMat);beam.castShadow=false;
   const pool=new T.SpotLight(0xb9f5ff,0,23,.33,.72,1.1);pool.target.position.set(-3.1,0,-29.8);scene.add(pool,pool.target);
   const dustGeom=new T.BufferGeometry(),coords=[],rng=seed(8942);
-  for(let i=0;i<140;i++){const a=rng()*2*Math.PI,r=Math.sqrt(rng())*2;coords.push(r*Math.cos(a),rng(),r*Math.sin(a))}
+  for(let i=0;i<260;i++){
+    // Low-discrepancy steps. Consecutive generator draws lined the motes up in columns.
+    const a=i*2.39996,r=Math.sqrt((i*.754878+.31*rng())%1)*2.1;const y=(i*.569841+.2*rng())%1,flare=1-.64*y;
+    coords.push(r*flare*Math.cos(a),y,r*flare*Math.sin(a));
+  }
   dustGeom.setAttribute('position',new T.Float32BufferAttribute(coords,3));
   const dust=new T.Points(dustGeom,new T.PointsMaterial({color:0xa7dcda,size:.018,transparent:true,opacity:.65,depthWrite:false}));scene.add(dust);
   const wake=rimSpray(scene),trails=lightTrails(scene),previous=new T.Vector3();
@@ -314,7 +321,7 @@ export function encounter(scene,loader){
     beam.position.set(-3.1,height/2,-29.8);beam.scale.y=height;beamMat.uniforms.strength.value=active;
     dust.position.set(-3.1,0,-29.8);dust.scale.y=height;dust.rotation.y=t*.16;
     dust.material.opacity=.54*active;
-    pool.position.copy(craft.position);pool.intensity=active*138;
+    pool.position.copy(craft.position);pool.intensity=active*330;
     return craft.position;
   }
   return {animate,beam,alloy};

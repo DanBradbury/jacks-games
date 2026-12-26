@@ -9,6 +9,7 @@ import {hands} from './hands.js';
 import {arrivalTime,encounter,flightPosition} from './encounter.js';
 import {smooth} from './geometry.js';
 import {orchard} from './orchard.js';
+import {mainsLevel,courtesyLevel,beamLevel,shutter} from './power.js';
 import {cloudSource, storm, streetLights} from './storm.js';
 import landscape from './storm-shelf.webp';
 import panorama from './moonless-golf.hdr?url';
@@ -37,9 +38,11 @@ function cameraTracks(car){
       [20.18,1.54,1.41,-.48],[20.88,1.86,1.42,-.36],[21.65,2.08,1.49,-.45],
       [22.13,1.93,1.45,-.65],[22.70,1.55,1.35,-.54],
       [23.6,1.01,1.17,-.24],[24.5,.62,1.075,-.17],[25.3,.375,1.09,-.33],
-      [26.2,.62,1.085,-.18],[27.35,.45,1.12,-.23],[28.4,.33,1.13,-.42],
-      [arrivalTime+.20,.33,1.13,-.42],[arrivalTime+.55,.33,1.118,-.416],
-      [31.4,.33,1.105,-.33],[48,.33,1.105,-.33]])];
+      [26.2,.62,1.085,-.18],[27.35,.45,1.12,-.23],[28.4,.33,1.092,-.33],
+      [arrivalTime+.20,.33,1.092,-.33],[arrivalTime+.55,.33,1.080,-.325],
+      [31.4,.33,1.092,-.27],
+      // Lean toward the glass once the craft settles. The roof rail leaves the frame.
+      [34.6,.33,1.125,-.18],[36.9,.33,1.128,-.165],[43.9,.33,1.128,-.165],[46.4,.33,1.11,-.27],[48,.33,1.105,-.30]])];
   const shipAt=t=>flightPosition(t,new T.Vector3()).toArray();
   const gaze=[[0,-.63,1.27,2.38],[1.7,-.57,1.37,.27],[3.4,.19,1.50,-2.4],[5.8,.035,1.14,-.28],
     [7.2,0,1.06,-.78],[9.2,.08,1.47,-3.5],[12,1.38,1.13,-6.1],...fromCar([
@@ -62,9 +65,12 @@ function cameraTracks(car){
   }
   return {path,gaze};
 }
-export async function createScene(container,{pixelRatio}={}){
+// Display pixels the playback budget is allowed to fill, and the frame cost in
+// milliseconds it aims for on the busiest shots.
+const pixelCap=2600000,pixelFloor=420000,frameBudget=14.5;
+export async function createScene(container,{pixelRatio,onProgress}={}){
   const renderer=new T.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
-  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.92;
+  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
   container.replaceChildren(renderer.domElement);
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(62,1,.035,240);
@@ -72,23 +78,28 @@ export async function createScene(container,{pixelRatio}={}){
   const manager=new T.LoadingManager(),loader=new T.TextureLoader(manager);
   let resolveTextures,rejectTextures;
   const texturesReady=new Promise((res,rej)=>{resolveTextures=res;rejectTextures=rej});
-  manager.onLoad=resolveTextures;manager.onError=url=>rejectTextures(new Error('Texture unavailable: '+url));
+  manager.onLoad=resolveTextures;manager.onProgress=(url,done,total)=>onProgress?.(.75*done/total);manager.onError=url=>rejectTextures(new Error('Texture unavailable: '+url));
   const skyLoaded=new HDRLoader().loadAsync(panorama);
-  scene.fog=new T.FogExp2(0x33343d,.028);
+  scene.fog=new T.FogExp2(0x272c38,.027);
   scene.add(new T.HemisphereLight(0x9faec1,0x675c50,.19));
   const moon=new T.DirectionalLight(0xb2c2d3,.12);moon.position.set(-15,22,-27);scene.add(moon);
   const flash={value:0},filmTime={value:0};
-  const lens=cameraLens(renderer);
-  const {doors,puddles,probeMaterials}=station(scene,loader,filmTime,lens.optics);
+  // The film export fixes its pixel ratio and can afford the denser coverage mask.
+  const lens=cameraLens(renderer,pixelRatio?4:2);
+  const {doors,puddles,probeMaterials,mains,shopGlass}=station(scene,loader,filmTime,lens.optics);
   puddles.layers.set(reflectionLayer);camera.layers.enable(reflectionLayer);
-  const {car,hinge,lever,pulls,capture}=coupe(scene,loader,filmTime,lens.optics);
+  const {car,hinge,lever,pulls,capture,gauges,mirrors}=coupe(scene,loader,filmTime,lens.optics);
   const {path,gaze}=cameraTracks(car);
   orchard(scene,loader,flash,cloudSource,filmTime);
   const skyCue={position:new T.Vector3(),width:new T.Vector2(1,1),radiance:new T.Color(0)};
   const animateStorm=storm(scene,flash,skyCue,doorsFullyOpen+.16);
-  streetLights(scene);
+  const setStreetLights=streetLights(scene);
+  // One small lamp serves the cabin twice: the courtesy light while the door is
+  // open, then the beam's cold spill across the dash and hood.
+  const cabinLamp=new T.SpotLight(0xffc68a,0,2,1.25,.9,1.6);scene.add(cabinLamp,cabinLamp.target);
   const handsLoaded=hands(scene,doors,car,pulls),field=encounter(scene,loader);
-  rain(scene,filmTime,flash,camera,field.beam,lens.optics);
+  const power={value:1};
+  rain(scene,filmTime,flash,camera,field.beam,lens.optics,power);
   const horizon=loader.load(landscape);horizon.colorSpace=T.SRGBColorSpace;horizon.wrapS=T.MirroredRepeatWrapping;
   const skyDome=new T.Mesh(new T.SphereGeometry(182,96,40),new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,uniforms:{plate:{value:horizon},flash,source:{value:cloudSource},mist:{value:scene.fog.color},
@@ -127,7 +138,7 @@ export async function createScene(container,{pixelRatio}={}){
   field.alloy.envMap=sky;field.alloy.envMapIntensity=.83;
   field.alloy.envMapRotation.copy(scene.environmentRotation);
   // Capture canopy strips, pumps and sky from hood height for local paint reflections.
-  const envTarget=new T.WebGLCubeRenderTarget(256,{type:T.HalfFloatType});
+  const envTarget=new T.WebGLCubeRenderTarget(512,{type:T.HalfFloatType});
   const probe=new T.CubeCamera(.1,200,envTarget);probe.position.copy(car.position);probe.position.y=1.08;
   field.animate(0);animateStorm(0);
   car.visible=false;puddles.visible=false;
@@ -145,7 +156,7 @@ export async function createScene(container,{pixelRatio}={}){
       const finish=o.material.clone();finish.onBeforeCompile=o.material.onBeforeCompile;
       finish.customProgramCacheKey=o.material.customProgramCacheKey;
       finish.envMap=carEnvironment.texture;
-      finish.envMapIntensity=.54;finishes.set(o.material,finish);
+      finish.envMapIntensity=.80;finishes.set(o.material,finish);
     }
     o.material=finishes.get(o.material);
   });
@@ -159,7 +170,9 @@ export async function createScene(container,{pixelRatio}={}){
     material.needsUpdate=true;
   }
   renderer.shadowMap.needsUpdate=true;
-  envTarget.dispose();pmrem.dispose();
+  // The storefront panes keep this capture as their reflection.
+  shopGlass.uniforms.surroundings.value=envTarget.texture;
+  pmrem.dispose();
   const pos=new T.Vector3(),aim=new T.Vector3();
   const stage={craft:0,thunder:0},right=new T.Vector3(),soundDirection=new T.Vector3();
   function stereoPosition(source){
@@ -175,17 +188,20 @@ export async function createScene(container,{pixelRatio}={}){
     reflect.call(this,renderer,scene,view);
     lastCapture=filmTime.value;reflectedPose.copy(view.quaternion);
   };
+  let pixels=pixelCap,slow=0,lastFrame=0;
   function resize(){
     const w=container.clientWidth,h=container.clientHeight;
     if(!w||!h)return;
-    const ratio=pixelRatio??Math.min(window.devicePixelRatio,1.5,Math.sqrt(1050000/(w*h)));
+    const ratio=pixelRatio??Math.min(window.devicePixelRatio,2,Math.sqrt(pixels/(w*h)));
     renderer.setDrawingBufferSize(w,h,ratio);lastCapture=-Infinity;
     lens.resize(renderer.domElement.width,renderer.domElement.height);camera.aspect=w/h;
     camera.fov=w<h?76:65;camera.updateProjectionMatrix();
   }
   new ResizeObserver(resize).observe(container);resize();
+  onProgress?.(.8);
   await lens.prepare(scene,camera);
-  return (t,lookX=0,lookY=0,playingFrame=false)=>{
+  onProgress?.(.9);
+  const render=(t,lookX=0,lookY=0,playingFrame=false)=>{
     track(path,t,pos);track(gaze,t,aim);
     camera.position.copy(pos);
     camera.lookAt(aim);
@@ -209,6 +225,18 @@ export async function createScene(container,{pixelRatio}={}){
     camera.updateMatrixWorld();
     animateHands(t,camera);
     const craftPosition=field.animate(t);
+    const supply=power.value=mainsLevel(t);
+    mains(supply);setStreetLights(.25+.75*supply);
+    for(const finish of finishes.values())finish.envMapIntensity=.80*(.30+.70*supply);
+    for(const gauge of gauges)gauge.emissiveIntensity=.34*(.25+.75*supply);
+    const courtesy=courtesyLevel(t),spill=beamLevel(t);
+    if(spill>0){
+      car.localToWorld(cabinLamp.position.set(1.0,1.95,2.5));car.localToWorld(cabinLamp.target.position.set(.30,.85,.10));
+      cabinLamp.color.setHex(0x9fe9f5);cabinLamp.distance=6;cabinLamp.intensity=1.5*spill;
+    }else{
+      car.localToWorld(cabinLamp.position.set(0,1.235,-.42));car.localToWorld(cabinLamp.target.position.set(.12,.3,-.10));
+      cabinLamp.color.setHex(0xffc68a);cabinLamp.distance=2.1;cabinLamp.intensity=.85*courtesy;
+    }
     // The running lights catch the trailing cloud edge as the craft breaks
     // through. Use the textured sky so the glow follows the cloud contours.
     if(t>28.5&&t<30.4){
@@ -223,9 +251,43 @@ export async function createScene(container,{pixelRatio}={}){
     right.setFromMatrixColumn(camera.matrixWorld,0);
     stage.craft=.84*stereoPosition(craftPosition);
     stage.thunder=.35*stereoPosition(cloudSource);
-    captureReflection=!playingFrame||t-lastCapture>=.10||flash.value>.005||skyCue.radiance.b>.005||
+    captureReflection=!playingFrame||t-lastCapture>=.030||flash.value>.005||skyCue.radiance.b>.005||
       reflectedPose.angleTo(camera.quaternion)>.065;
-    lens.draw(scene,camera);
+    if(playingFrame&&pixelRatio===undefined)holdFrameRate();
+    mirrors.tick(playingFrame,camera);
+    lens.draw(scene,camera,t,shutter(t));
     return stage;
   };
+  // Step the resolution down when frames stay late. It never steps back up in the
+  // middle of a take, because a visible sharpness pump is worse than a soft one.
+  function holdFrameRate(){
+    const now=performance.now(),interval=now-lastFrame;lastFrame=now;
+    if(interval>250)return; // resumed, or a hidden tab
+    slow=interval>20.5?slow+1:Math.max(0,slow-.34);
+    if(slow<24||pixels<=pixelFloor)return;
+    slow=0;pixels=Math.max(pixelFloor,.78*Math.min(pixels,renderer.domElement.width*renderer.domElement.height));
+    resize();
+  }
+  // Visit every set piece once. That uploads its textures and geometry before the
+  // clock starts, and the last few timings pick the opening resolution.
+  if(pixelRatio===undefined){
+    const gl=renderer.getContext(),read=new Uint8Array(4);
+    const finish=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,read);
+    pixels=900000;resize();
+    for(const t of [1,7,20.4,24,29,30.42,38]){render(t);finish();await new Promise(r=>setTimeout(r))}
+    const sample=()=>{
+      const start=performance.now();
+      for(let i=0;i<8;i++)render(15+i/60,0,0,true);
+      finish();return (performance.now()-start)/8;
+    };
+    // An idle GPU answers at low clocks. Keep it busy briefly before trusting it.
+    const warm=performance.now();let cost=Infinity;
+    while(performance.now()-warm<420){sample();await new Promise(r=>setTimeout(r))}
+    for(let i=0;i<3;i++)cost=Math.min(cost,sample());
+    const drawn=renderer.domElement.width*renderer.domElement.height;
+    pixels=T.MathUtils.clamp(drawn*(frameBudget-2.5)/Math.max(.5,cost-2.5),pixelFloor,pixelCap);
+    slow=0;resize();
+  }
+  onProgress?.(1);
+  return Object.assign(render,{scene,camera,renderer,lens});
 }

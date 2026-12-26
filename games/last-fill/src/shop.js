@@ -2,6 +2,7 @@ import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {box, cylinder, group, link, mat, mesh, metal, paint, rubber, seed, tube} from './geometry.js';
 import {countertopOcclusion,roomSurfaces} from './shop-surfaces.js';
+import {beyondCanopy} from './fixture-lighting.js';
 import finishResponse from './shop-finish-response.webp';
 import finishesFile from './shop-finishes.jpg';
 import labelsFile from './shop-labels.jpg';
@@ -301,5 +302,6 @@ export function shopInterior(shell,scene,loader){
   const ribs=mat(0x48463a,{roughness:.93,bumpMap:relief,bumpScale:.001});
   rolled(shell,0,.090,.72,1.91,.016,1.00,.007,matting);
   for(let i=0;i<38;i++)box(shell,0,.100,.249+i*.025,1.82,.006,.007,ribs);
+  beyondCanopy(vinyl,acoustic,walnut,laminate,agedCream,frame,nickel,softBlack,red,board,matting,ribs,edge,tee,reflector,frosting,coolerPane,...labels,...drinks);
   return {probeMaterials:[vinyl,laminate,walnut,nickel,frame,red,coolerPane,...drinks],doorMetal:mat(0xb7b8ae,{metalness:.83,roughness:.62,roughnessMap:brush,bumpMap:brush,bumpScale:.00013})};
 }

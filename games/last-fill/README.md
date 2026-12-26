@@ -6,6 +6,13 @@ From the repository root, run `npm ci` and `npm run dev:last-fill` for developme
 
 Choose **Begin experience** or select a chapter. Drag the scene to look around. Playback controls support pausing, seeking, mute, fullscreen and returning to the title. Escape returns to the title. The film requires WebGL 2. Camera, door hinges, hand placement, sound cues, saucer and cow share a seekable timeline. The camera follows a stabilized path. A lightning strike illuminates the orchard at 00:30.4, followed by rolling thunder 0.86 seconds later.
 
+## Rendering and performance
+
+- `src/lens.js` is the whole post pipeline: multisampled HDR scene, half-resolution ambient occlusion, refractive rain, a six-level glare pyramid, then sharpening, tone curve, print grade, grain and vignette in one final pass.
+- `src/light-culling.js` and `src/fixture-lighting.js` patch three's light loop. Pixels skip lights that cannot reach them, distant materials compile without area lights, and clearcoat gets real tube reflections. Both throw at load if a three upgrade changes the code they patch.
+- `src/power.js` holds the shared curves for the mains flicker, courtesy lamp, beam and fades. Picture and soundtrack read the same functions, so new effects should stay pure functions of film time.
+- The scene builds behind the title card. It renders each set piece once to avoid mid-film hitches, times a heavy shot, and picks the opening resolution from that. Playback lowers the resolution if frames stay late.
+
 ## 60 FPS review video
 
 With Google Chrome and FFmpeg installed, run `npm run render:film -w @jack-games/last-fill` from the repository root. The export samples all 2,880 frames of the guided camera path at 1920 × 1080 and mixes the stereo soundtrack on the same timeline. Open `games/last-fill/release/the-last-fill-1080p60.mp4` in a video player, or visit `/release/the-last-fill-1080p60.mp4` on the game’s Vite dev server.

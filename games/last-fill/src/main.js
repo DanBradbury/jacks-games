@@ -1,15 +1,17 @@
 import './style.css';
-import {playables} from '@jack-games/kit';
+import {playables,Sfx} from '@jack-games/kit';
 import {soundtrack} from './audio.js';
 
 const $=id=>document.getElementById(id),app=$('app'),screen=$('screen'),audio=soundtrack();
 const duration=48;
-let frame,loading=false,active=false,playing=false,muted=false,time=0,last=0,raf=0,hostPaused=false;
+const ui=new Sfx();
+let frame,preparing,loading=false,active=false,playing=false,muted=false,time=0,last=0,raf=0,hostPaused=false;
 let lookX=0,lookY=0,drag=null;
 const pad=v=>String(Math.floor(v)).padStart(2,'0');
 function icon(button,name){button.querySelector('use').setAttribute('href','#'+name)}
 function syncAudio(){
   const quiet=muted||!playables.isAudioEnabled();
+  ui.setEnabled(!quiet);
   audio.setAudible(active&&playing&&!quiet);
   icon($('audio'),quiet?'mute':'sound');$('audio').querySelector('span').textContent=quiet?'Sound off':'Sound on';
   $('audio').setAttribute('aria-label',quiet?'Enable sound':'Mute sound');
@@ -21,10 +23,19 @@ function update(playingFrame=false){
   if($('clock').textContent!==clock)$('clock').textContent=clock;
   if($('chapter').textContent!==chapter)$('chapter').textContent=chapter;
 }
+// Hide the controls once the viewer has settled in.
+let restTimer=0;
+function wake(){
+  app.classList.remove('idle');clearTimeout(restTimer);
+  if(active&&playing)restTimer=setTimeout(()=>{
+    if(!document.querySelector('.transport :focus-visible, nav :focus-visible'))app.classList.add('idle');
+  },2600);
+}
+for(const type of ['pointermove','pointerdown','keydown','focusin'])document.addEventListener(type,wake);
 function setPlaying(value){
   playing=value;last=performance.now();cancelAnimationFrame(raf);
   icon($('toggle'),value?'pause':'play');$('toggle').setAttribute('aria-label',value?'Pause':'Resume');
-  syncAudio();if(value)raf=requestAnimationFrame(loop);
+  syncAudio();wake();if(value)raf=requestAnimationFrame(loop);
 }
 function home(finished=false){
   active=false;setPlaying(false);drag=null;lookX=lookY=0;hostPaused=false;
@@ -37,12 +48,22 @@ function loop(now){
   update(true);if(time>=duration){home(true);return}
   raf=requestAnimationFrame(loop);
 }
+// Build the scene behind the title card so Begin is immediate. A failed attempt
+// clears itself, and the next press tries again.
+function prepare(){
+  return preparing??=import('./scene.js')
+    .then(({createScene})=>createScene(screen,{onProgress:value=>{
+      $('progress').style.setProperty('--done',value);$('progress').classList.toggle('done',value>=1);
+    }}))
+    .then(render=>frame=render)
+    .catch(error=>{preparing=null;throw error});
+}
 async function start(at){
   if(loading)return;
-  loading=true;$('begin').disabled=true;$('status').textContent=frame?'':'Loading scene…';
+  loading=true;$('begin').disabled=true;$('status').textContent=frame?'':'Developing film…';
   try{
     if(typeof AudioContext!=='undefined')audio.boot();
-    if(!frame){const {createScene}=await import('./scene.js');frame=await createScene(screen)}
+    await prepare();
     time=at;lookX=lookY=0;audio.stop();active=true;$('status').textContent='';
     app.classList.add('playing');document.querySelector('.transport').hidden=false;
     update();setPlaying(!document.hidden&&!hostPaused);$('toggle').focus({preventScroll:true});
@@ -77,4 +98,15 @@ playables.installErrorLogging();
 playables.onPause(()=>{hostPaused=loading||(active&&playing);if(active)setPlaying(false)});
 playables.onResume(()=>{if(active&&hostPaused)setPlaying(true);hostPaused=false});
 playables.onAudioEnabledChange(syncAudio);syncAudio();
-requestAnimationFrame(()=>{playables.firstFrameReady();playables.gameReady()});
+// Every control clicks, like the hardware it stands in for.
+document.addEventListener('pointerdown',()=>ui.unlock(),{capture:true});
+document.addEventListener('keydown',()=>ui.unlock(),{capture:true});
+document.addEventListener('click',event=>{
+  const button=event.target.closest('button');if(!button)return;
+  if(button.id==='begin'||button.dataset.start){ui.tone(92,.5,{gain:.22,slide:58,attack:.012});ui.noise(.05,{freq:1900,q:.8,gain:.10})}
+  else{ui.noise(.028,{freq:2600,q:1.2,gain:.10});ui.tone(210,.05,{type:'triangle',gain:.07,slide:150})}
+});
+requestAnimationFrame(()=>{
+  playables.firstFrameReady();playables.gameReady();
+  setTimeout(()=>prepare().catch(error=>console.warn('Preload:',error)),150);
+});

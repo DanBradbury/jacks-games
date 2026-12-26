@@ -92,7 +92,7 @@ export function coupe(parent,loader,clock,optics){
   const car=group(parent,2.03,.012,-7.3);
   car.rotation.y=Math.PI-.09;
   const red=lacquer();
-  const {glass,doorMirror,cabinMirror,capture}=carOptics(car);
+  const {glass,doorMirror,cabinMirror,capture,mirrors}=carOptics(car);
   function glazing(owner,surface,width,height,offset){
     const pane=skin(owner,surface,glass(surface(0,.5)),32,12);
     const uv=pane.geometry.attributes.uv;
@@ -190,7 +190,7 @@ export function coupe(parent,loader,clock,optics){
   skin(car,(u,v)=>{
     const [x,y,z]=roof(u,v);
     return [x*.984,y-.014,z];
-  },mat(0x352e2b,{side:T.DoubleSide,roughness:.98}));
+  },mat(0x6b6057,{side:T.DoubleSide,roughness:.98}));
   tube(car,Array.from({length:25},(_,j)=>roof(0,j/24)),.0045,rubber);
   const backlight=(u,v)=>[
     u*(.602-.031*v),.895+.370*v+.015*(1-u*u),
@@ -240,7 +240,7 @@ export function coupe(parent,loader,clock,optics){
   for(let j=0;j<5;j++)box(car,.703+.024*j,.343,-.11,.004,.004,1.24,scuffPlate);
   for(const z of [-.74,.515])for(const x of [.714,.793])oval(car,x,.344,z,.005,.002,.005,rubber);
   // Local +X is the driver's left when facing the hood (+Z).
-  driverDash(car,.39);
+  const gauges=driverDash(car,.39);
   box(car,0,.631,-.102,.165,.217,.43,rubber);
   tube(car,[[0,.71,-.145],[0,.784,-.13],[0,.831,-.105]],.011,chrome);
   oval(car,0,.84,-.105,.027,.031,.027,rubber);
@@ -278,5 +278,5 @@ export function coupe(parent,loader,clock,optics){
   }
   contact(0,0,2.85,5.8);
   for(const s of [-1,1])for(const z of [-1.39,1.34])contact(s*.84,z,.66,.90);
-  return {car,hinge,lever,pulls,capture};
+  return {car,hinge,lever,pulls,capture,gauges,mirrors};
 }

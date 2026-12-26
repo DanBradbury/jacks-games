@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {seed} from './geometry.js';
+import {beyondCanopy} from './fixture-lighting.js';
 import sprayMap from './elm-spray.webp';
 
 const up=new T.Vector3(0,1,0);
@@ -90,6 +91,7 @@ export function orchard(scene,loader,flash,source,filmTime){
   const map=loader.load(sprayMap);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
   const bark=new T.MeshStandardMaterial({color:0x665747,roughness:.84,vertexColors:true});
   const foliage=new T.MeshStandardMaterial({map,side:T.DoubleSide,vertexColors:true,roughness:.88,alphaTest:.23,alphaToCoverage:true});
+  beyondCanopy(bark,foliage);
   // Thin leaves transmit a little light toward the lens. Branches remain opaque.
   foliage.onBeforeCompile=shader=>{
     shader.uniforms.strikeFlash=flash;

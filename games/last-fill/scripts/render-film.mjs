@@ -22,30 +22,22 @@ try {
   page.on('pageerror',error=>console.error(error));
   const url=new URL('/__render',server.resolvedUrls.local[0]).href;
   await page.route(url,route=>route.fulfill({contentType:'text/html',body:`<!doctype html>
-    <link rel="stylesheet" href="/src/style.css"><style>html,body,#app{background:transparent}</style>
-    <main id="app" class="playing"><div id="screen"></div><div class="shade"></div><div class="grain"></div></main>`}));
+    <link rel="stylesheet" href="/src/style.css"><main id="app"><div id="screen"></div></main>`}));
   await page.goto(url);
-  // Rasterize the film grade once. Transport controls stay in the video player.
-  const overlay=await page.screenshot({omitBackground:true});
-  await page.evaluate(async({overlay,width,height,fps})=>{
-    const grade=new Image();
-    grade.src='data:image/png;base64,'+overlay;await grade.decode();
+  // The lens shader owns the whole grade, so the canvas is the finished picture.
+  await page.evaluate(async({width,height,fps})=>{
     const {createScene}=await import('/src/scene.js');
     const screen=document.querySelector('#screen');
     const render=await createScene(screen,{pixelRatio:1});
     const canvas=screen.querySelector('canvas');
     if(canvas.width!==width||canvas.height!==height)throw Error('Unexpected render dimensions');
-    const output=document.createElement('canvas');
-    output.width=width;output.height=height;
-    const ctx=output.getContext('2d',{alpha:false});
     window.panSamples=[];
     window.renderFrame=index=>{
       // Refresh reflections and all animated effects at every sampled instant.
       window.panSamples.push({...render(index/fps)});
-      ctx.drawImage(canvas,0,0);ctx.drawImage(grade,0,0);
-      return output.toDataURL('image/jpeg',.98).split(',')[1];
+      return canvas.toDataURL('image/jpeg',.98).split(',')[1];
     };
-  },{overlay:overlay.toString('base64'),width,height,fps});
+  },{width,height,fps});
 
   const video=join(tmp,'picture.mp4');
   encoder=spawn('ffmpeg',['-hide_banner','-loglevel','error','-f','image2pipe','-framerate',String(fps),
@@ -62,14 +54,13 @@ try {
   if((await done)[0]!==0)throw Error('Picture encode failed');
 
   const pcm=await page.evaluate(async({seconds,sampleRate,fps})=>{
-    const {soundtrackTracks}=await import('/src/audio.js');
+    const {soundtrackTracks,loadTrack}=await import('/src/audio.js');
     const ctx=new OfflineAudioContext(2,seconds*sampleRate,sampleRate);
     const bus=ctx.createGain();bus.gain.setValueAtTime(0,0);bus.gain.linearRampToValueAtTime(.84,.015);
     bus.connect(ctx.destination);
     for(const track of soundtrackTracks()){
-      const source=ctx.createBufferSource(),response=await fetch(track.file);
-      if(!response.ok)throw Error('Missing soundtrack cue '+track.file);
-      source.buffer=await ctx.decodeAudioData(await response.arrayBuffer());
+      const source=ctx.createBufferSource();
+      source.buffer=await loadTrack(ctx,track);
       if(track.pan){
         const pan=ctx.createStereoPanner();pan.connect(bus);source.connect(pan);
         pan.pan.setValueAtTime(window.panSamples[0][track.pan],0);

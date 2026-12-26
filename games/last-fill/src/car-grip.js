@@ -72,12 +72,14 @@ function sleeveBetween(parent,cloth){
         forward.copy(a).multiplyScalar(u-1).addScaledVector(elbow,1-2*u).addScaledVector(b,u);
       }
       forward.normalize();
+      // Pull the cuff over the heel of the hand so a bent wrist stays covered.
+      center.addScaledVector(forward,-.034*Math.max(0,1-t/.12));
       if(j===0)side.set(0,0,1);
       side.addScaledVector(forward,-side.dot(forward));
       if(side.lengthSq()<.005)side.set(1,0,0).addScaledVector(forward,-forward.x);
       side.normalize();up.crossVectors(forward,side);
       const cuff=t<.10;
-      const r=cuff?.036+.005*Math.sin(Math.PI*t/.10):.045+.045*t+.003*Math.sin(39*t);
+      const r=cuff?.045+.005*Math.sin(Math.PI*t/.10):.045+.045*t+.003*Math.sin(39*t);
       for(let k=0;k<=sides;k++){
         const angle=2*Math.PI*k/sides,c=Math.cos(angle),h=Math.sin(angle);
         normal.copy(side).multiplyScalar(c).addScaledVector(up,h);
@@ -116,7 +118,7 @@ export function carGrip(scene,source,s,skin,cloth,car,handle){
     const curl=outside?smooth(19.12,19.44,t)*(1-smooth(20.84,21.05,t)):smooth(26.08,26.31,t)*(1-smooth(27.49,27.70,t));
     palm.morphTargetInfluences[0]=curl;
     car.worldToLocal(eye.copy(camera.position));
-    shoulder.copy(eye);shoulder.x+=outside?.055:-.055;shoulder.y-=outside?.234:.21;shoulder.z-=outside?.035:.14;
+    shoulder.copy(eye);shoulder.x+=outside?.055:-.055;shoulder.y-=outside?.26:.21;shoulder.z-=outside?.24:.14;
     rest.copy(shoulder);rest.x+=outside?.09:-.07;rest.y-=outside?.33:.31;rest.z+=outside?-.12:.10;
     car.localToWorld(rest);car.localToWorld(shoulder);
     handle.getWorldQuaternion(palm.quaternion);palm.quaternion.multiply(orientation);

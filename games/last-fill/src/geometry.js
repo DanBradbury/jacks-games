@@ -43,7 +43,9 @@ export function bake(root){
   const inverse=root.matrixWorld.clone().invert(), buckets=new Map();
   root.traverse(o=>{
     if(!o.isMesh||o.material.transparent)return;
-    const g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();
+    // Keep shared vertices shared. Flattening them multiplies vertex work about fivefold.
+    const g=o.geometry.clone();g.morphAttributes={};
+    if(!g.index)g.setIndex(Array.from({length:g.attributes.position.count},(_,i)=>i));
     for(const key of Object.keys(g.attributes))if(!['position','normal','uv'].includes(key))g.deleteAttribute(key);
     if(!g.attributes.uv)g.setAttribute('uv',new T.BufferAttribute(new Float32Array(g.attributes.position.count*2),2));
     g.applyMatrix4(inverse.clone().multiply(o.matrixWorld));

@@ -5,9 +5,9 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {group,mesh,mat,link,oval,rubber} from './geometry.js';
 
 // Clear panes pick up soft, angle-dependent reflections from the cabin and canopy.
-function glazingMaterial(){
+export function glazingMaterial(strength=1){
   return new T.ShaderMaterial({
-    uniforms:{surroundings:{value:null}},
+    uniforms:{surroundings:{value:null},strength:{value:strength}},
     side:T.DoubleSide,transparent:true,depthWrite:false,forceSinglePass:true,
     vertexShader:`#include <common>
       varying vec3 point,n;
@@ -16,7 +16,7 @@ function glazingMaterial(){
         n=inverseTransformDirection(normalMatrix*normal,viewMatrix);
         gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);
       }`,
-    fragmentShader:`varying vec3 point,n;uniform samplerCube surroundings;
+    fragmentShader:`varying vec3 point,n;uniform samplerCube surroundings;uniform float strength;
       void main(){
         vec3 ray=normalize(point-cameraPosition),normal=normalize(n);
         vec3 image=textureCube(surroundings,reflect(ray,normal),.8).rgb;
@@ -25,7 +25,7 @@ function glazingMaterial(){
         float reflectance=single+.53*single*(1.-single)/(1.+single);
         float absorption=.025/max(.50,facing);
         float alpha=reflectance+(1.-reflectance)*absorption;
-        gl_FragColor=vec4((image*reflectance+vec3(.001,.002,.0015))/alpha,alpha);
+        gl_FragColor=vec4((image*reflectance*strength+vec3(.001,.002,.0015))/alpha,alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -47,7 +47,7 @@ function liveMirror(geometry,w,h){
   const bl=new T.Vector3(),br=new T.Vector3(),tl=new T.Vector3();
   face.onBeforeRender=(renderer,scene,viewer)=>{
     viewer.getWorldPosition(eye);face.worldToLocal(eye);
-    if(eye.z<=.001)return;
+    if(eye.z<=.001||!face.userData.due)return;
     virtual.near=eye.z+.001;
     virtual.far=eye.z+viewer.far;
     virtual.position.copy(face.localToWorld(eye.setZ(-eye.z)));
@@ -137,5 +137,15 @@ export function carOptics(car){
   function glass(position){
     const material=glazingMaterial();panes.push({material,position:new T.Vector3(...position)});return material;
   }
-  return {glass,doorMirror,cabinMirror,capture};
+  // Each silvered face costs a full scene render. Refresh one per frame at arm's
+  // length and less often from across the forecourt, always on a paused frame.
+  let frame=0;const place=new T.Vector3();
+  function tick(playing,viewer){
+    frame++;
+    for(const [i,{face}] of mirrors.entries()){
+      const period=viewer.position.distanceTo(face.getWorldPosition(place))>2.4?12:3;
+      face.userData.due=!playing||(frame+i*(period/3))%period===0;
+    }
+  }
+  return {glass,doorMirror,cabinMirror,capture,mirrors:{tick}};
 }

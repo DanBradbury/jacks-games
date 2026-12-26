@@ -68,7 +68,7 @@ export function roadsideSign(shell,loader,clock,footing){
   wash.magFilter=wash.minFilter=T.LinearFilter;wash.needsUpdate=true;
   const facePaint=porcelain(bladeFile),rearPaint=porcelain(reverseBladeFile);
   facePaint.lightMap=rearPaint.lightMap=wash;
-  facePaint.lightMapIntensity=rearPaint.lightMapIntensity=1.65;
+  facePaint.lightMapIntensity=rearPaint.lightMapIntensity=4.2;
   mesh(blade,face,facePaint,0,0,depth/2+.009);
   // Both faces follow the same asymmetric steel stamping. Rear lettering
   // is reversed on the print so it reads correctly from the highway.

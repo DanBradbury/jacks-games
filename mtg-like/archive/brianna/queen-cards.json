@@ -1,0 +1,62 @@
+[
+  {
+    "hero": "Brianna",
+    "title": "Hearth Queen",
+    "cost": 4,
+    "ability": "Room at my table",
+    "rules": "At the end of your turn, gain 1 life for each other friendly fighter that stayed out of combat this turn.",
+    "quote": "Scoot over, love. We can fit one more.",
+    "power": 2,
+    "toughness": 5,
+    "tint": "#ac8846",
+    "type": "Leader / Queen"
+  },
+  {
+    "hero": "Brianna",
+    "title": "High Chancellor",
+    "cost": 3,
+    "ability": "Three moves ahead",
+    "rules": "When Brianna enters play, look at the top three cards of your deck. Put one into your hand and the rest on the bottom in any order.",
+    "quote": "I’m not your secretary",
+    "power": 2,
+    "toughness": 3,
+    "tint": "#6574a3",
+    "type": "Leader / Strategist"
+  },
+  {
+    "hero": "Brianna",
+    "title": "Storm Marshal",
+    "cost": 4,
+    "ability": "Follow my lantern",
+    "rules": "When Brianna attacks, another friendly fighter attacking with her gets +2 power until the end of the turn.",
+    "quote": "Count the lanterns. Mine goes first.",
+    "power": 4,
+    "toughness": 3,
+    "tint": "#a65d53",
+    "type": "Leader / Commander"
+  },
+  {
+    "hero": "Brianna",
+    "title": "High Warden",
+    "cost": 5,
+    "ability": "Under her shield",
+    "rules": "Once per turn, when another friendly fighter would take damage, prevent up to 3 of that damage.",
+    "quote": "Come closer. The shield is wider than it looks.",
+    "power": 2,
+    "toughness": 6,
+    "tint": "#558982",
+    "type": "Leader / Protector"
+  },
+  {
+    "hero": "Brianna",
+    "title": "Dawn Steward",
+    "cost": 3,
+    "ability": "One more plank",
+    "rules": "At the end of your turn, ready one friendly fighter that attacked this turn.",
+    "quote": "There. Now the bread cart can cross.",
+    "power": 3,
+    "toughness": 3,
+    "tint": "#a17250",
+    "type": "Leader / Builder"
+  }
+]
